@@ -19,11 +19,11 @@
 	"dependencies": {
 		"@hono/node-server": "^2.1.11",
 		"@noble/hashes": "^2.4.0",
-		"@sentry/node": "^11.18.0",
+		"@sentry/node": "^11.23.0",
 		"drizzle-orm": "^0.45.4",
 		"hono": "^4.13.23",
-		"postgres": "^3.4.9",
-		"resend": "^6.40.0"
+		"postgres": "^3.4.10",
+		"resend": "^6.41.0"
 	},
 	"devDependencies": {
 		"@types/node": "^26.6.11",
