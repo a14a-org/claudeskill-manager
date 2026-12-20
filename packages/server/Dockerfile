@@ -1,4 +1,4 @@
-FROM node:24.22.3-alpine AS base
+FROM node:24.24.0-alpine AS base
 
 ENV BUN_INSTALL=/usr/local/bun
 ENV PATH="${BUN_INSTALL}/bin:${PATH}"
@@ -30,23 +30,34 @@ COPY tsconfig.json ./
 RUN bun --filter @claudeskill/core build
 RUN bun --filter @claudeskill/server build
 
-# Production stage
-FROM base
+# Production dependencies only
+FROM base AS prod-deps
 
 WORKDIR /app
 
-# Copy package files
 COPY package.json bun.lock ./
 COPY packages/cli/package.json ./packages/cli/
 COPY packages/core/package.json ./packages/core/
 COPY packages/server/package.json ./packages/server/
 
-# Install production dependencies only
 RUN bun install --frozen-lockfile --production
+
+# Production stage: plain Node, without Bun and the build tools
+FROM node:24.24.0-alpine
+
+WORKDIR /app
+
+COPY --from=prod-deps /app ./
 
 # Copy built files
 COPY --from=builder /app/packages/core/dist ./packages/core/dist
 COPY --from=builder /app/packages/server/dist ./packages/server/dist
+
+# After the COPY lines, so every change also picks up Alpine's security updates.
+# The server starts with node, so npm, yarn and corepack are not needed.
+RUN apk upgrade --no-cache \
+  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx \
+    /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 
 # Environment
 ENV NODE_ENV=production
