@@ -31,8 +31,9 @@ jobs:
       - name: Build
         run: bun run build
 
+      # Only the published packages: the server tests need a database and run in ci.yml
       - name: Test
-        run: bun run test
+        run: bun run test --filter=@claudeskill/core --filter=@claudeskill/cli
 
       - name: Publish @claudeskill/core
         working-directory: packages/core

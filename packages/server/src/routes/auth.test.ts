@@ -163,6 +163,20 @@ test("code requests are limited per email per day", options, async () => {
 	assert.equal((await post("/otp/request", { email })).status, 429);
 });
 
+test("a used-up daily limit leaves sessions alone and can be cleared", options, async () => {
+	process.env["OTP_DAILY_LIMIT"] = "1";
+	const email = newEmail();
+	const login = await post("/otp/verify", { email, code: await requestCode(email) });
+	const { refreshToken } = (await login.json()) as { refreshToken: string };
+
+	assert.equal((await post("/otp/request", { email })).status, 429);
+	assert.equal((await post("/refresh", { refreshToken })).status, 200);
+
+	// The way to unblock someone that README.md describes
+	await sql`DELETE FROM auth_rate_limits`;
+	assert.equal(await verify(email, await requestCode(email)), 200);
+});
+
 test("a limit resets when its window has passed", options, async () => {
 	const email = newEmail();
 	process.env["OTP_RATE_LIMIT"] = "1";

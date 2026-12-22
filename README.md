@@ -132,6 +132,8 @@ node packages/server/dist/index.js
 | `OTP_IP_VERIFY_LIMIT` | No | Login code checks per IP address per hour (default: 100) |
 | `TRUSTED_PROXY_HOPS` | No | Proxies in front of the server that add to `X-Forwarded-For` (default: 1, use 0 without a proxy) |
 
+`OTP_DAILY_LIMIT` times `OTP_MAX_ATTEMPTS` is the number of login code guesses possible per email address per day. The limit has a downside: anyone who knows an address can use up its codes and block new logins for it for up to 24 hours. Existing sessions keep working. To unblock someone sooner, run `DELETE FROM auth_rate_limits;` on the database, which resets all login limit counters.
+
 ## Production Rollout
 
 For an already-live server, use the manual incremental migration instead of the generated Drizzle baseline:
