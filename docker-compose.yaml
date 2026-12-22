@@ -12,7 +12,7 @@ services:
       - PORT=3001
       - ENABLE_TEAM_SHARING=${ENABLE_TEAM_SHARING:-false}
       - DATABASE_URL=${DATABASE_URL}
-      - JWT_SECRET=${JWT_SECRET:-change-me-in-production}
+      - JWT_SECRET=${JWT_SECRET}
       - RESEND_API_KEY=${RESEND_API_KEY:-}
       - FROM_EMAIL=${FROM_EMAIL:-noreply@claudeskill.io}
       - SENTRY_DSN=${SENTRY_DSN:-}

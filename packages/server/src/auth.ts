@@ -7,16 +7,29 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 
 /** JWT configuration */
-const JWT_SECRET = process.env["JWT_SECRET"] ?? "development-secret-change-me";
+const DEV_JWT_SECRET = "development-secret-change-me";
+const KNOWN_DEFAULTS = new Set([
+	DEV_JWT_SECRET,
+	"change-me-in-production",
+	"change-me-to-a-random-string",
+]);
+const MIN_SECRET_LENGTH = 32;
+
+const resolveJwtSecret = (): string => {
+	const secret = process.env["JWT_SECRET"];
+	if (process.env["NODE_ENV"] !== "production") return secret || DEV_JWT_SECRET;
+	// In production, refuse to start rather than sign tokens with a guessable key.
+	if (!secret || KNOWN_DEFAULTS.has(secret) || secret.length < MIN_SECRET_LENGTH) {
+		throw new Error(
+			`JWT_SECRET must be set to a random value of at least ${MIN_SECRET_LENGTH} characters in production.`,
+		);
+	}
+	return secret;
+};
+
+const JWT_SECRET = resolveJwtSecret();
 const ACCESS_TOKEN_EXPIRY = 60 * 60; // 1 hour in seconds
 const REFRESH_TOKEN_EXPIRY = 30 * 24 * 60 * 60; // 30 days in seconds
-
-// Warn if using default secret in production
-if (process.env["NODE_ENV"] === "production" && JWT_SECRET === "development-secret-change-me") {
-	console.warn(
-		"WARNING: JWT_SECRET is set to the default development value. Set a secure JWT_SECRET environment variable for production.",
-	);
-}
 
 /** OTP configuration */
 const OTP_LENGTH = 6;
@@ -177,5 +190,5 @@ export const cleanupRateLimits = (): void => {
 		.filter(([, state]) => state.resetAt < now)
 		.map(([key]) => key);
 
-	expiredKeys.forEach((key) => rateLimitState.delete(key));
+	for (const key of expiredKeys) rateLimitState.delete(key);
 };
