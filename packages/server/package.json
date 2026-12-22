@@ -10,6 +10,7 @@
 		"start": "node --env-file=.env dist/index.js",
 		"start:prod": "node dist/index.js",
 		"typecheck": "tsc --noEmit",
+		"test": "tsx --test src/routes/auth.test.ts",
 		"clean": "rm -rf dist .turbo",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "drizzle-kit migrate",

@@ -3,18 +3,19 @@
  */
 
 import { Hono } from "hono";
-import { checkRateLimit, createTokenPair, generateOtpCode, hashToken } from "../auth.js";
+import { createTokenPair, generateOtpCode, hashToken, keyedHash } from "../auth.js";
 import {
+	cleanupExpiredAuthRateLimits,
+	consumeOtpCode,
 	createOtpCode,
 	createSession,
 	createUser,
 	deleteSession,
 	findUserByEmail,
-	findValidOtpCode,
 	findValidSession,
-	markOtpCodeUsed,
 } from "../db/index.js";
 import { sendOtpEmail } from "../email.js";
+import { otpLimits, withinOtpRequestLimit, withinOtpVerifyLimit } from "../rate-limit.js";
 
 export const authRoutes = new Hono();
 
@@ -31,13 +32,14 @@ authRoutes.post("/otp/request", async (c) => {
 	}
 
 	// Rate limiting
-	if (!checkRateLimit(email)) {
-		return c.json({ error: "Too many requests. Please wait a minute." }, 429);
+	await cleanupExpiredAuthRateLimits();
+	if (!(await withinOtpRequestLimit(c, email))) {
+		return c.json({ error: "Too many requests. Please try again later." }, 429);
 	}
 
 	// Generate OTP
 	const code = generateOtpCode();
-	await createOtpCode(email, code);
+	await createOtpCode(email, keyedHash("otp-code", email, code));
 
 	// Send email
 	const sent = await sendOtpEmail(email, code);
@@ -61,14 +63,20 @@ authRoutes.post("/otp/verify", async (c) => {
 		return c.json({ error: "Email and code are required" }, 400);
 	}
 
-	// Find valid OTP
-	const otpRecord = await findValidOtpCode(email, code);
-	if (!otpRecord) {
-		return c.json({ error: "Invalid or expired code" }, 401);
+	// Rate limiting
+	if (!(await withinOtpVerifyLimit(c))) {
+		return c.json({ error: "Too many attempts. Please try again later." }, 429);
 	}
 
-	// Mark OTP as used
-	await markOtpCodeUsed(otpRecord.id);
+	// Check and consume the OTP; a wrong guess counts against the code
+	const matched = await consumeOtpCode(
+		email,
+		keyedHash("otp-code", email, code),
+		otpLimits().maxAttempts,
+	);
+	if (!matched) {
+		return c.json({ error: "Invalid or expired code" }, 401);
+	}
 
 	// Find or create user
 	let user = await findUserByEmail(email);
