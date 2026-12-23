@@ -51,6 +51,17 @@ export const hashToken = (token: string): string => {
 };
 
 /**
+ * Hash a guessable value (login code, email, IP address) with the server secret,
+ * so a copy of the database is not enough to recover it by trying all values
+ */
+export const keyedHash = (purpose: string, ...values: string[]): string => {
+	const message = JSON.stringify([purpose, ...values]);
+	return bytesToHex(
+		hmac(sha256, new TextEncoder().encode(JWT_SECRET), new TextEncoder().encode(message)),
+	);
+};
+
+/**
  * Generate a random token
  */
 export const generateToken = (): string => {
@@ -154,41 +165,4 @@ export const createTokenPair = (
 	const accessToken = createJwt(userId, email);
 	const refreshToken = generateToken();
 	return { accessToken, refreshToken };
-};
-
-/**
- * Rate limiting state (in-memory for simplicity)
- */
-const rateLimitState = new Map<string, { count: number; resetAt: number }>();
-
-/**
- * Check rate limit for OTP requests
- */
-export const checkRateLimit = (email: string, maxRequests = 5, windowMs = 60000): boolean => {
-	const now = Date.now();
-	const state = rateLimitState.get(email);
-
-	if (!state || state.resetAt < now) {
-		rateLimitState.set(email, { count: 1, resetAt: now + windowMs });
-		return true;
-	}
-
-	if (state.count >= maxRequests) {
-		return false;
-	}
-
-	state.count++;
-	return true;
-};
-
-/**
- * Clean up expired rate limit entries
- */
-export const cleanupRateLimits = (): void => {
-	const now = Date.now();
-	const expiredKeys = Array.from(rateLimitState.entries())
-		.filter(([, state]) => state.resetAt < now)
-		.map(([key]) => key);
-
-	for (const key of expiredKeys) rateLimitState.delete(key);
 };

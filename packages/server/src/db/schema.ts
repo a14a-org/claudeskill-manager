@@ -50,6 +50,7 @@ export const otpCodes = pgTable(
 		code: text("code").notNull(),
 		expiresAt: timestamp("expires_at").notNull(),
 		used: boolean("used").notNull().default(false),
+		attempts: integer("attempts").notNull().default(0),
 		createdAt: timestamp("created_at").notNull().defaultNow(),
 	},
 	(table) => [index("idx_otp_codes_email").on(table.email)],
@@ -57,6 +58,17 @@ export const otpCodes = pgTable(
 
 export type OtpCode = typeof otpCodes.$inferSelect;
 export type NewOtpCode = typeof otpCodes.$inferInsert;
+
+// =============================================================================
+// Auth Rate Limits Table
+// =============================================================================
+
+export const authRateLimits = pgTable("auth_rate_limits", {
+	// Keyed hash of the limit name plus the email or IP address, never the raw value
+	key: text("key").primaryKey(),
+	count: integer("count").notNull(),
+	resetAt: timestamp("reset_at").notNull(),
+});
 
 // =============================================================================
 // Sessions Table

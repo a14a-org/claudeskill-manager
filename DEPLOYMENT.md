@@ -77,7 +77,13 @@ Before the first deploy containing team sharing:
 psql "$DATABASE_URL" -f packages/server/drizzle/prod/20260311_team_share_incremental.sql
 ```
 
-This script is designed for the existing live schema. Do not use the generated baseline migration as your first production migration.
+Before the first deploy with login code limits (login fails until this is applied):
+
+```bash
+psql "$DATABASE_URL" -f packages/server/drizzle/prod/20261222_otp_attempt_limits.sql
+```
+
+These scripts are designed for the existing live schema. Do not use the generated baseline migration as your first production migration.
 
 ## Step 6: Deploy
 

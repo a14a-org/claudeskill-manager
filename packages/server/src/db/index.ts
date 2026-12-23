@@ -7,6 +7,7 @@ import { and, count, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import {
+	authRateLimits,
 	type Blob,
 	blobs,
 	type OtpCode,
@@ -139,40 +140,79 @@ export const deleteUser = async (userId: string): Promise<void> => {
 // OTP queries
 // =============================================================================
 
-export const createOtpCode = async (email: string, code: string): Promise<OtpCode> => {
+export const createOtpCode = async (email: string, codeHash: string): Promise<OtpCode> => {
 	// OTP expires in 10 minutes
 	const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-	const result = await db.insert(otpCodes).values({ email, code, expiresAt }).returning();
+	const result = await db.insert(otpCodes).values({ email, code: codeHash, expiresAt }).returning();
 	return result[0]!;
 };
 
-export const findValidOtpCode = async (
+/**
+ * Spend one attempt on the newest code of this email and report whether it matched.
+ *
+ * Only the newest code counts, so issuing a new code invalidates the earlier ones.
+ * A single UPDATE does the check, the count and the consumption: parallel requests
+ * wait for the row and are re-checked, so they cannot exceed maxAttempts or use a code twice.
+ */
+export const consumeOtpCode = async (
 	email: string,
-	code: string,
-): Promise<OtpCode | undefined> => {
-	const result = await db
-		.select()
+	codeHash: string,
+	maxAttempts: number,
+): Promise<boolean> => {
+	const newest = db
+		.select({ id: otpCodes.id })
 		.from(otpCodes)
+		.where(eq(otpCodes.email, email))
+		.orderBy(desc(otpCodes.expiresAt), desc(otpCodes.id))
+		.limit(1);
+
+	const result = await db
+		.update(otpCodes)
+		.set({
+			attempts: sql`${otpCodes.attempts} + 1`,
+			used: sql`${otpCodes.code} = ${codeHash}`,
+		})
 		.where(
 			and(
-				eq(otpCodes.email, email),
-				eq(otpCodes.code, code),
+				eq(otpCodes.id, sql`(${newest})`),
 				eq(otpCodes.used, false),
+				lt(otpCodes.attempts, maxAttempts),
 				gt(otpCodes.expiresAt, new Date()),
 			),
 		)
-		.orderBy(desc(otpCodes.createdAt))
-		.limit(1);
-	return result[0];
-};
-
-export const markOtpCodeUsed = async (id: string): Promise<void> => {
-	await db.update(otpCodes).set({ used: true }).where(eq(otpCodes.id, id));
+		.returning({ matched: otpCodes.used });
+	return result[0]?.matched ?? false;
 };
 
 export const cleanupExpiredOtpCodes = async (): Promise<void> => {
 	await db.delete(otpCodes).where(lt(otpCodes.expiresAt, new Date()));
+};
+
+/**
+ * Count one hit in a fixed window and return the number of hits so far
+ */
+export const hitAuthRateLimit = async (key: string, windowMs: number): Promise<number> => {
+	const now = new Date();
+	const resetAt = new Date(now.getTime() + windowMs);
+	const expired = lt(authRateLimits.resetAt, now);
+
+	const result = await db
+		.insert(authRateLimits)
+		.values({ key, count: 1, resetAt })
+		.onConflictDoUpdate({
+			target: authRateLimits.key,
+			set: {
+				count: sql`CASE WHEN ${expired} THEN 1 ELSE ${authRateLimits.count} + 1 END`,
+				resetAt: sql`CASE WHEN ${expired} THEN excluded.reset_at ELSE ${authRateLimits.resetAt} END`,
+			},
+		})
+		.returning({ count: authRateLimits.count });
+	return result[0]!.count;
+};
+
+export const cleanupExpiredAuthRateLimits = async (): Promise<void> => {
+	await db.delete(authRateLimits).where(lt(authRateLimits.resetAt, new Date()));
 };
 
 // =============================================================================

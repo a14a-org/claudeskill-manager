@@ -125,6 +125,14 @@ node packages/server/dist/index.js
 | `RESEND_API_KEY` | No | Resend API key for OTP emails. Leave empty in dev (codes logged to console) |
 | `FROM_EMAIL` | No | From address for emails (default: noreply@claudeskill.io) |
 | `ADMIN_EMAILS` | No | Comma-separated list of admin emails for reviewing public skills |
+| `OTP_RATE_LIMIT` | No | Login codes per email per minute (default: 5) |
+| `OTP_DAILY_LIMIT` | No | Login codes per email per day (default: 20) |
+| `OTP_MAX_ATTEMPTS` | No | Tries per login code (default: 5) |
+| `OTP_IP_REQUEST_LIMIT` | No | Login code requests per IP address per hour (default: 60) |
+| `OTP_IP_VERIFY_LIMIT` | No | Login code checks per IP address per hour (default: 100) |
+| `TRUSTED_PROXY_HOPS` | No | Proxies in front of the server that add to `X-Forwarded-For` (default: 1, use 0 without a proxy) |
+
+`OTP_DAILY_LIMIT` times `OTP_MAX_ATTEMPTS` is the number of login code guesses possible per email address per day. The limit has a downside: anyone who knows an address can use up its codes and block new logins for it for up to 24 hours. Existing sessions keep working. To unblock someone sooner, run `DELETE FROM auth_rate_limits;` on the database, which resets all login limit counters.
 
 ## Production Rollout
 

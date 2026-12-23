@@ -30,7 +30,7 @@ bun run lint         # biome check
 bun run lint:fix     # biome check --fix
 bun run format       # biome format --write
 bun run typecheck    # typecheck all packages (turbo)
-bun run test         # run tests (turbo)
+bun run test         # run tests (turbo); server tests need TEST_DATABASE_URL (empty PostgreSQL database)
 ```
 
 ## Database
